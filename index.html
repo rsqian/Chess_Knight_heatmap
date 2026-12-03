@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knight distance heatmap</title>
+<style>
+:root{--bg:#EDF1F5;--ink:#14213D;--soft:#55606E;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0F1722;--ink:#E6ECF3;--soft:#9AA7B5;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.55 Georgia,"Times New Roman",serif}
+main{max-width:32rem;margin:0 auto;padding:2.5rem 1rem 3rem}
+h1{font:700 2rem/1.1 "Helvetica Neue",Arial,sans-serif;margin:0 0 .5rem;letter-spacing:-.01em}
+p{margin:.4rem 0;color:var(--soft)}
+#board{display:grid;grid-template-columns:1.2rem repeat(8,minmax(0,1fr));margin:1.5rem 0 .75rem;user-select:none}
+.lab{display:flex;align-items:center;justify-content:center;font:14px "Helvetica Neue",Arial,sans-serif;color:var(--soft)}
+.sq{aspect-ratio:1;border:0;padding:0;margin:0;display:flex;align-items:center;justify-content:center;
+  font:600 clamp(14px,4.6vw,22px) "Helvetica Neue",Arial,sans-serif;cursor:pointer}
+.sq.path{box-shadow:inset 0 0 0 2px #000,inset 0 0 0 4px #fff}
+.sq:focus-visible{outline:3px solid #ff3d71;outline-offset:-3px}
+#info{min-height:1.6em;color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Knight distance heatmap</h1>
+  <p>Click any square to set the knight’s start. Hover over a square to see a shortest path to it.</p>
+  <div id="board" role="group" aria-label="Chessboard"></div>
+  <p id="info" aria-live="polite"></p>
+</main>
+
+<script>
+const MOVES = [[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]];
+// distance 0..6, light to dark (same idea as matplotlib's viridis_r)
+const COLORS = ["#fde725","#7ad151","#22a884","#2a788e","#414487","#472d7b","#440154"];
+const name = i => "abcdefgh"[i % 8] + (Math.floor(i / 8) + 1);
+
+// Breadth-first search from a start square (index = rank*8 + file).
+function bfs(start) {
+  const dist = Array(64).fill(-1), parent = Array(64).fill(-1);
+  dist[start] = 0;
+  const queue = [start];
+  for (let head = 0; head < queue.length; head++) {
+    const cell = queue[head], x = cell % 8, y = Math.floor(cell / 8);
+    for (const [dx, dy] of MOVES) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || nx > 7 || ny < 0 || ny > 7) continue;
+      const next = ny * 8 + nx;
+      if (dist[next] === -1) {
+        dist[next] = dist[cell] + 1;
+        parent[next] = cell;
+        queue.push(next);
+      }
+    }
+  }
+  return { dist, parent };
+}
+
+const boardEl = document.getElementById("board"), info = document.getElementById("info");
+const cells = Array(64);
+let start = 27;            // d4
+let result = bfs(start);
+
+function build() {
+  for (let r = 7; r >= 0; r--) {
+    const lab = document.createElement("div");
+    lab.className = "lab"; lab.textContent = r + 1;
+    boardEl.appendChild(lab);
+    for (let f = 0; f < 8; f++) {
+      const i = r * 8 + f, b = document.createElement("button");
+      b.className = "sq"; b.type = "button";
+      b.addEventListener("click", () => { start = i; result = bfs(start); paint(); showPath(i); });
+      b.addEventListener("mouseenter", () => showPath(i));
+      b.addEventListener("focus", () => showPath(i));
+      cells[i] = b; boardEl.appendChild(b);
+    }
+  }
+  boardEl.appendChild(document.createElement("div"));
+  for (const ch of "abcdefgh") {
+    const l = document.createElement("div"); l.className = "lab"; l.textContent = ch; boardEl.appendChild(l);
+  }
+  boardEl.addEventListener("mouseleave", () => showPath(null));
+}
+
+function paint() {
+  for (let i = 0; i < 64; i++) {
+    const d = result.dist[i];
+    cells[i].style.background = COLORS[d];
+    cells[i].style.color = d >= 3 ? "#fff" : "#14213D";
+    cells[i].textContent = i === start ? "\u265E\uFE0E" : d;
+    cells[i].setAttribute("aria-label", name(i) + ", " + d + " moves from " + name(start));
+  }
+}
+
+function showPath(target) {
+  cells.forEach(c => c.classList.remove("path"));
+  if (target === null) { info.textContent = ""; return; }
+  const route = [];
+  for (let c = target; c !== -1; c = result.parent[c]) route.push(c);
+  route.reverse().forEach(i => cells[i].classList.add("path"));
+  info.textContent = target === start
+    ? "Start: " + name(start)
+    : name(start) + " to " + name(target) + ": " + result.dist[target] + " moves  (" + route.map(name).join(" \u2192 ") + ")";
+}
+
+build(); paint();
+</script>
+</body>
+</html>
